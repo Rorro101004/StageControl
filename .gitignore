@@ -12,6 +12,7 @@
 # --- Sistema Operativo e IDEs ---
 .DS_Store
 Thumbs.db
+.obsidian/
 .idea/
 *.iml
 *.ipr

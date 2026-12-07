@@ -1,6 +1,6 @@
 # StageControl — Arquitectura del Sistema y Contratos de Datos
 
-> **Documento de referencia técnica (Fase 0)**  
+> **Documento de referencia técnica (Fase 0)** | Hub: [[00-StageControl-Hub]] | Roadmap: [[01-Roadmap-Hitos]] | Stack H1: [[02-Stack-Hito-1]]  
 > Este documento recoge la visión, decisiones de dominio cerradas, esquema relacional de PostgreSQL, topología de Redis y contratos de eventos para **StageControl**, una plataforma SaaS Multi-tenant de gestión de torneos, ticketing sandbox y analítica competitiva para la escena FGC (*Fighting Game Community*).
 
 ---
