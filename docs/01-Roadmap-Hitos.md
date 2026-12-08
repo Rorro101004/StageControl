@@ -8,7 +8,7 @@ tags: [stagecontrol, roadmap, scope-guard]
 
 Controlada por la regla de alcance **`fgc-scope-guard`**: no se implementa nada de un hito futuro hasta cerrar el hito activo, manteniendo siempre la restricción **Zero-Cost Cloud** (Neon, Upstash, Cloudflare R2, Render/Oracle, Vercel).
 
-## Hito 1 — Núcleo Distribuido y MVP Funcional *(Actual — Pendiente de [[03-Grill-Me-Pendiente]])*
+## Hito 1 — Núcleo Distribuido y MVP Funcional *(Actual)*
 - Infraestructura local Docker Compose (PostgreSQL 16, Redis 7, MinIO).
 - Migraciones con [[PostgreSQL-y-Flyway]] y catálogo inicial (SF6, SF4).
 - Auth JWT stateless, RBAC híbrido y torneos **Single Elimination** en [[Java-SpringBoot-JPA-JWT]].
