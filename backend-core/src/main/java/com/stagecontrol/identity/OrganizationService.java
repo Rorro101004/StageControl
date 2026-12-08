@@ -47,6 +47,13 @@ public class OrganizationService {
     }
 
     @Transactional(readOnly = true)
+    public List<OrganizationResponse> listAll() {
+        return organizationRepository.findAllByOrderByCreatedAtAsc().stream()
+                .map(OrganizationResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public OrganizationResponse getById(UUID orgId) {
         Organization org = organizationRepository.findById(orgId)
                 .orElseThrow(() -> new NotFoundException("Organization not found"));

@@ -42,7 +42,7 @@ tags: [stagecontrol, changelog]
 - **Idempotencia y Elo dinámico (`app/db.py`, `app/elo.py`):** Registro idempotente de `event_id` en `processed_stream_events` (`ON CONFLICT DO NOTHING`) y actualización transaccional de `player_elo_ratings` (`K=32`, base `1200`, bloqueo determinista `ORDER BY user_id FOR UPDATE`).
 - **Verificación:** Suite `pytest` en verde (`3/3` tests contra PostgreSQL 16 y Redis 7: cálculo Elo, consumo idempotente + leaderboard y DLQ para mensajes inválidos).
 
-## Hito 2 — Factor Visual, Analítica y Demo *(En progreso)*
+## Hito 2 — Factor Visual, Analítica y Demo *(Completado)*
 
 ### Parte 2.1 — Backend Core Hito 2 (`DOUBLE_ELIMINATION`, Perfiles/S3 y SSE en vivo) *(Completada)*
 - **Migración Flyway `V3__hito2.sql`:** Añadida columna `stream_embed_url` en `tournaments`, tablas Java RW (`player_profiles`, `player_characters`) y tablas Python RW (`elo_history`, `character_matchups`, `upset_alerts`).
@@ -61,3 +61,8 @@ tags: [stagecontrol, changelog]
 - **Script HTTP idempotente (`app/seed_demo.py`):** Ejecutable con `python -m app.seed_demo`; comprueba si `stagecontrol-demo` existe en PostgreSQL antes de actuar y usa las APIs reales de `backend-core` (`httpx==0.28.1`) + drenaje síncrono de `sc:stream:match-events` vía `MatchEventsConsumer`.
 - **Escena demo precargada:** Organización `StageControl Iberia`, `16` jugadores con perfiles (`country_code`, `team_tag`, `bio`), rosters `MAIN`/`POCKET` en `sf6`/`sf4` y avatares PNG generados en stdlib subidos a MinIO, más `3` torneos (`COMPLETED` 16P `DOUBLE_ELIMINATION` con *Grand Finals Reset*, `IN_PROGRESS` 8P `DOUBLE_ELIMINATION` con `stream_embed_url`, y `REGISTRATION` en `sf4`).
 - **Verificación:** `.\.venv\Scripts\python.exe -m pytest -v` en verde (`8/8` tests incluyendo `tests/test_seed_demo.py`) y ejecución E2E real contra `backend-core` + Docker (`16` avatares en MinIO, `35` sets/`70` filas en `elo_history`, `38` celdas en `character_matchups`, `11` en `upset_alerts`) más segunda ejecución idempotente (`Skipped`).
+
+### Parte 2.4 — Frontend Next.js ("Tactile Street Broadcast & Arcade Zine") y Playwright E2E *(Completada)*
+- **Ajustes `backend-core/`:** Añadido CORS (`app.cors.origins`), endpoints públicos `GET /api/v1/organizations`, `GET /api/v1/tournaments/{id}`, `GET /api/v1/organizations/{orgId}/tournaments/{tId}/participants`, y `memberships` en `GET /api/v1/auth/me` (`15/15` tests en verde).
+- **Frontend (`frontend/` — Next.js 16 + TypeScript + Tailwind CSS + shadcn/ui):** Configurados tokens *Tactile Street Broadcast & Arcade Zine* (`#F6F5F1` dot-grid, `#141413` 2px borders, `.hud-chamfer`, `.shadow-hard`, `.hazard-bar`, `.mirror-hatch`, `Barlow Condensed`, `IBM Plex Sans`, `JetBrains Mono`) y las 5 pantallas del Hito 2: Home (`/`), Bracket en vivo con conectores SVG + `EventSource` SSE + Stream Dock + `<Sheet>`/`<Dialog>` de reporte (`/tournaments/[id]`), Analítica con Heatmap de Matchups + Leaderboard (`/analytics`), Directorio y Ficha de Jugador con gráfica `elo_history` (`/players`, `/players/[id]`), y Portal Demo/Perfil (`/login`, `/me`).
+- **Verificación Full-Stack:** `npm run build` sin errores (`8/8` rutas) y suite E2E `npx playwright test` en verde (`6/6` tests en `4.5s` contra `backend-core:8080`, `analytics-worker:8000` y `frontend:3000`).

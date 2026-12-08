@@ -13,4 +13,6 @@ public interface OrganizationMembershipRepository extends JpaRepository<Organiza
     Optional<OrganizationMembership> findByOrganizationIdAndUserId(UUID organizationId, UUID userId);
 
     List<OrganizationMembership> findAllByOrganizationIdOrderByCreatedAtAsc(UUID organizationId);
+
+    List<OrganizationMembership> findAllByUserId(UUID userId);
 }

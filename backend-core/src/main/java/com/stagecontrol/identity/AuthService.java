@@ -8,6 +8,7 @@ import com.stagecontrol.identity.AuthDtos.RegisterRequest;
 import com.stagecontrol.identity.AuthDtos.UserResponse;
 import com.stagecontrol.identity.security.AuthenticatedUser;
 import com.stagecontrol.identity.security.JwtService;
+import java.util.List;
 import java.util.Locale;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -20,14 +21,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthService {
 
     private final UserRepository userRepository;
+    private final OrganizationMembershipRepository membershipRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
 
     public AuthService(
             UserRepository userRepository,
+            OrganizationMembershipRepository membershipRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService) {
         this.userRepository = userRepository;
+        this.membershipRepository = membershipRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
     }
@@ -75,15 +79,17 @@ public class AuthService {
         }
         User user = userRepository.findById(principal.userId())
                 .orElseThrow(() -> new UnauthorizedException("User not found"));
-        return UserResponse.from(user);
+        List<OrganizationMembership> memberships = membershipRepository.findAllByUserId(user.getId());
+        return UserResponse.from(user, memberships);
     }
 
     private AuthResponse buildAuthResponse(User user) {
+        List<OrganizationMembership> memberships = membershipRepository.findAllByUserId(user.getId());
         return new AuthResponse(
                 jwtService.generateToken(user),
                 "Bearer",
                 jwtService.getExpirationMs(),
-                UserResponse.from(user)
+                UserResponse.from(user, memberships)
         );
     }
 

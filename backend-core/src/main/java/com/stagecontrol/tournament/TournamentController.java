@@ -74,6 +74,13 @@ public class TournamentController {
         return tournamentService.updateStreamUrl(orgId, tournamentId, request.streamEmbedUrl());
     }
 
+    @GetMapping("/{tournamentId}/participants")
+    public List<ParticipantResponse> listParticipants(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId) {
+        return tournamentService.listParticipants(orgId, tournamentId);
+    }
+
     @PostMapping("/{tournamentId}/participants")
     @ResponseStatus(HttpStatus.CREATED)
     public ParticipantResponse registerParticipant(

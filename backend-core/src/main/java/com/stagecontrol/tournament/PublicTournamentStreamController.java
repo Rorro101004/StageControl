@@ -1,5 +1,6 @@
 package com.stagecontrol.tournament;
 
+import com.stagecontrol.tournament.TournamentDtos.TournamentResponse;
 import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -9,16 +10,25 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
- * Public SSE stream for live tournament bracket updates.
+ * Public tournament lookup and SSE stream endpoints.
  */
 @RestController
 @RequestMapping("/api/v1/tournaments")
 public class PublicTournamentStreamController {
 
     private final BracketSseService bracketSseService;
+    private final TournamentService tournamentService;
 
-    public PublicTournamentStreamController(BracketSseService bracketSseService) {
+    public PublicTournamentStreamController(
+            BracketSseService bracketSseService,
+            TournamentService tournamentService) {
         this.bracketSseService = bracketSseService;
+        this.tournamentService = tournamentService;
+    }
+
+    @GetMapping("/{tournamentId}")
+    public TournamentResponse getTournamentById(@PathVariable UUID tournamentId) {
+        return tournamentService.getTournamentById(tournamentId);
     }
 
     @GetMapping(value = "/{tournamentId}/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)

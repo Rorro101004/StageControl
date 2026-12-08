@@ -1,5 +1,6 @@
 package com.stagecontrol.identity;
 
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -9,4 +10,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface OrganizationRepository extends JpaRepository<Organization, UUID> {
 
     boolean existsBySlugIgnoreCase(String slug);
+
+    List<Organization> findAllByOrderByCreatedAtAsc();
 }

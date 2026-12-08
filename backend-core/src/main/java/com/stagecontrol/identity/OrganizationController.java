@@ -40,6 +40,11 @@ public class OrganizationController {
         return organizationService.create(request, user);
     }
 
+    @GetMapping
+    public List<OrganizationResponse> listAll() {
+        return organizationService.listAll();
+    }
+
     @GetMapping("/{orgId}")
     public OrganizationResponse getById(@PathVariable UUID orgId) {
         return organizationService.getById(orgId);

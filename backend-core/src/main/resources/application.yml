@@ -51,3 +51,5 @@ app:
     secret-key: ${S3_SECRET_KEY:minioadmin123}
     bucket: ${S3_BUCKET:stagecontrol-assets}
     public-base-url: ${S3_PUBLIC_BASE_URL:http://localhost:9000/stagecontrol-assets}
+  cors:
+    origins: ${CORS_ORIGINS:http://localhost:3000}

@@ -109,6 +109,23 @@ public class TournamentService {
         return TournamentResponse.from(loadTournament(orgId, tournamentId));
     }
 
+    @Transactional(readOnly = true)
+    public TournamentResponse getTournamentById(UUID tournamentId) {
+        return tournamentRepository.findById(tournamentId)
+                .map(TournamentResponse::from)
+                .orElseThrow(() -> new NotFoundException("Tournament not found"));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ParticipantResponse> listParticipants(UUID orgId, UUID tournamentId) {
+        loadTournament(orgId, tournamentId);
+        return participantRepository
+                .findAllByTournamentIdAndOrganizationIdOrderByRegisteredAtAsc(tournamentId, orgId)
+                .stream()
+                .map(ParticipantResponse::from)
+                .toList();
+    }
+
     @Transactional
     public TournamentResponse openRegistration(UUID orgId, UUID tournamentId) {
         Tournament tournament = loadTournament(orgId, tournamentId);
