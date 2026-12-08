@@ -73,3 +73,9 @@ tmp/
 
 # --- CodeGraph MCP ---
 .codegraph/
+
+# --- Agent / UI Tooling Local ---
+.agent/
+.agents/
+.opencode/commands/impeccable.md
+.opencode/skills/impeccable/
