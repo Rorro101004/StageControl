@@ -32,3 +32,8 @@ management:
     web:
       exposure:
         include: health
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:change-this-to-a-secure-256-bit-secret-key-in-local-and-prod}
+    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
