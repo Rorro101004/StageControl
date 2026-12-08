@@ -13,7 +13,7 @@ tags: [stagecontrol, changelog]
 - Inicializado repositorio Git local en rama `main` (commit `ffe2431`).
 - Creado el grafo de conocimiento en Obsidian (`docs/00-StageControl-Hub.md`, notas de estudio y [[03-Grill-Me-Pendiente]]).
 
-## Hito 1 — Núcleo Distribuido y MVP Funcional *(En Progreso)*
+## Hito 1 — Núcleo Distribuido y MVP Funcional *(Completado)*
 
 ### Parte 1.1 — Infraestructura Docker, Esqueleto `backend-core` y Flyway *(Completada)*
 - **Docker Compose en marcha:** Sustituidas las imágenes `minio/minio:latest` y `minio/mc:latest` por `pgsty/minio:latest` y `pgsty/mc:latest` (por retirada de repositorios oficiales de MinIO en Docker Hub). Levantados y verificados en estado `healthy`: `stagecontrol-postgres` (PostgreSQL 16), `stagecontrol-redis` (Redis 7) y `stagecontrol-minio`, con `stagecontrol-minio-init` creando automáticamente el bucket `stagecontrol-assets`.
@@ -35,4 +35,9 @@ tags: [stagecontrol, changelog]
 - **Torneos y brackets `SINGLE_ELIMINATION` (`tournament/`):** Entidades `Tournament`, `TournamentParticipant`, `MatchSet`, `MatchGame` + `TournamentController`/`TournamentService` con apertura de registro, auto-inscripción `USER`, check-in, generación de bracket con *byes* automáticos, rechazo explícito de `DOUBLE_ELIMINATION` (diferido a Hito 2), validación de personajes por juego y derivación de marcador desde `match_games`.
 - **Productor Redis Streams (`events/`):** `MatchCompletedEvent` (contrato JSON v1 `snake_case`) publicado en `sc:stream:match-events` mediante `MatchEventStreamPublisher` (`@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)`).
 - **Verificación:** Suite `.\mvnw.cmd test` en verde (`11/11` tests incluyendo `TournamentFlowIntegrationTest` E2E sobre PostgreSQL 16 y Redis 7).
-- **Pendiente (Parte 1.4):** Worker `analytics-worker/` en Python 3.12 + FastAPI consumiendo `sc:stream:match-events` y actualizando `player_elo_ratings`.
+
+### Parte 1.4 — Worker Analítico `analytics-worker/` en Python 3.12 + FastAPI *(Completada)*
+- **Servicio FastAPI (`analytics-worker/`):** Configurados `requirements.txt`, `Dockerfile` (`python:3.12-slim`), `app/config.py` y `app/main.py` con `GET /health` y `GET /api/v1/leaderboards/{game_id}`.
+- **Consumidor Redis Streams (`app/worker.py`):** Grupo `cg-analytics-worker` sobre `sc:stream:match-events` (`XREADGROUP COUNT 20 BLOCK 5000`), recuperación con `XAUTOCLAIM` (`> 30_000 ms`) y envío a `sc:stream:match-events:dlq` + `XACK` tras `3` intentos fallidos.
+- **Idempotencia y Elo dinámico (`app/db.py`, `app/elo.py`):** Registro idempotente de `event_id` en `processed_stream_events` (`ON CONFLICT DO NOTHING`) y actualización transaccional de `player_elo_ratings` (`K=32`, base `1200`, bloqueo determinista `ORDER BY user_id FOR UPDATE`).
+- **Verificación:** Suite `pytest` en verde (`3/3` tests contra PostgreSQL 16 y Redis 7: cálculo Elo, consumo idempotente + leaderboard y DLQ para mensajes inválidos).
