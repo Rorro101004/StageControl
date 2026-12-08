@@ -41,3 +41,12 @@ tags: [stagecontrol, changelog]
 - **Consumidor Redis Streams (`app/worker.py`):** Grupo `cg-analytics-worker` sobre `sc:stream:match-events` (`XREADGROUP COUNT 20 BLOCK 5000`), recuperación con `XAUTOCLAIM` (`> 30_000 ms`) y envío a `sc:stream:match-events:dlq` + `XACK` tras `3` intentos fallidos.
 - **Idempotencia y Elo dinámico (`app/db.py`, `app/elo.py`):** Registro idempotente de `event_id` en `processed_stream_events` (`ON CONFLICT DO NOTHING`) y actualización transaccional de `player_elo_ratings` (`K=32`, base `1200`, bloqueo determinista `ORDER BY user_id FOR UPDATE`).
 - **Verificación:** Suite `pytest` en verde (`3/3` tests contra PostgreSQL 16 y Redis 7: cálculo Elo, consumo idempotente + leaderboard y DLQ para mensajes inválidos).
+
+## Hito 2 — Factor Visual, Analítica y Demo *(En progreso)*
+
+### Parte 2.1 — Backend Core Hito 2 (`DOUBLE_ELIMINATION`, Perfiles/S3 y SSE en vivo) *(Completada)*
+- **Migración Flyway `V3__hito2.sql`:** Añadida columna `stream_embed_url` en `tournaments`, tablas Java RW (`player_profiles`, `player_characters`) y tablas Python RW (`elo_history`, `character_matchups`, `upset_alerts`).
+- **`DOUBLE_ELIMINATION` y *Bracket Reset* (`tournament/`):** Generación completa de Winners, Losers y Grand Finals con propagación automática de *byes* hacia Losers, creación bajo demanda del set de *reset* (`GRAND_FINALS`, ronda 2) si gana el campeón de Losers, y `PATCH /api/v1/organizations/{orgId}/tournaments/{tournamentId}/stream-url`.
+- **Perfiles competitivos y avatares S3 (`player/`):** Cliente AWS SDK v2 S3 (`2.29.52`, `forcePathStyle(true)`) apuntando a MinIO/R2, upload proxy `POST /api/v1/players/me/avatar` con validación de MIME, *magic bytes* y límite de 2 MB, directorio público filtrable `GET /api/v1/players`, ficha `GET /api/v1/players/{userId}`, `PUT /api/v1/players/me/profile` y `PUT /api/v1/players/me/characters`.
+- **Bracket en vivo (SSE + Redis Pub/Sub):** `BracketLiveEventPublisher` (`AFTER_COMMIT` en `sc:pubsub:org:{orgId}:tournament:{tournamentId}`), `BracketSseService` con suscripción dinámica sobre `RedisMessageListenerContainer`, endpoint público `GET /api/v1/tournaments/{tournamentId}/stream` y apertura de los `GET` públicos de lectura en `SecurityConfig`.
+- **Verificación:** Suite `.\mvnw.cmd test` en verde (`15/15` tests contra PostgreSQL 16, Redis 7 y MinIO, incluyendo `DoubleEliminationIntegrationTest`, `PlayerProfileIntegrationTest` y `BracketSseIntegrationTest`).

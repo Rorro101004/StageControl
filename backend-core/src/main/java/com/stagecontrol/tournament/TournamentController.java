@@ -7,6 +7,7 @@ import com.stagecontrol.tournament.TournamentDtos.MatchSetResponse;
 import com.stagecontrol.tournament.TournamentDtos.ParticipantResponse;
 import com.stagecontrol.tournament.TournamentDtos.ReportMatchResultRequest;
 import com.stagecontrol.tournament.TournamentDtos.TournamentResponse;
+import com.stagecontrol.tournament.TournamentDtos.UpdateStreamUrlRequest;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -62,6 +63,15 @@ public class TournamentController {
             @PathVariable UUID orgId,
             @PathVariable UUID tournamentId) {
         return tournamentService.openRegistration(orgId, tournamentId);
+    }
+
+    @PatchMapping("/{tournamentId}/stream-url")
+    @PreAuthorize("@tenantGuard.isOrgAdmin(#orgId)")
+    public TournamentResponse updateStreamUrl(
+            @PathVariable UUID orgId,
+            @PathVariable UUID tournamentId,
+            @Valid @RequestBody UpdateStreamUrlRequest request) {
+        return tournamentService.updateStreamUrl(orgId, tournamentId, request.streamEmbedUrl());
     }
 
     @PostMapping("/{tournamentId}/participants")

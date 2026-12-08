@@ -197,8 +197,16 @@ public class MatchSet {
         return nextLoserSetId;
     }
 
+    public void setNextLoserSetId(UUID nextLoserSetId) {
+        this.nextLoserSetId = nextLoserSetId;
+    }
+
     public Short getNextLoserSlot() {
         return nextLoserSlot;
+    }
+
+    public void setNextLoserSlot(Short nextLoserSlot) {
+        this.nextLoserSlot = nextLoserSlot;
     }
 
     public Instant getCompletedAt() {

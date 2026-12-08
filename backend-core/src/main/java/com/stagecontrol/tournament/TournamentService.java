@@ -5,6 +5,7 @@ import com.stagecontrol.catalog.GameRepository;
 import com.stagecontrol.common.BadRequestException;
 import com.stagecontrol.common.ConflictException;
 import com.stagecontrol.common.NotFoundException;
+import com.stagecontrol.events.BracketLiveEvent;
 import com.stagecontrol.events.MatchCompletedEvent;
 import com.stagecontrol.identity.OrganizationRepository;
 import com.stagecontrol.identity.security.AuthenticatedUser;
@@ -73,16 +74,13 @@ public class TournamentService {
         BracketFormat format = request.bracketFormat() != null
                 ? request.bracketFormat()
                 : BracketFormat.SINGLE_ELIMINATION;
-        if (format != BracketFormat.SINGLE_ELIMINATION) {
-            throw new BadRequestException("DOUBLE_ELIMINATION is deferred to Hito 2");
-        }
 
         short bestOf = request.bestOf() != null ? request.bestOf() : (short) 3;
         if (bestOf != 1 && bestOf != 3 && bestOf != 5) {
             throw new BadRequestException("bestOf must be 1, 3, or 5");
         }
 
-        Tournament saved = tournamentRepository.save(new Tournament(
+        Tournament tournament = new Tournament(
                 null,
                 orgId,
                 game.getId(),
@@ -91,8 +89,9 @@ public class TournamentService {
                 bestOf,
                 TournamentStatus.DRAFT,
                 request.startsAt()
-        ));
-        return TournamentResponse.from(saved);
+        );
+        tournament.setStreamEmbedUrl(normalizeStreamUrl(request.streamEmbedUrl()));
+        return TournamentResponse.from(tournamentRepository.save(tournament));
     }
 
     @Transactional(readOnly = true)
@@ -117,6 +116,13 @@ public class TournamentService {
             throw new BadRequestException("Tournament must be in DRAFT to open registration");
         }
         tournament.setStatus(TournamentStatus.REGISTRATION);
+        return TournamentResponse.from(tournamentRepository.save(tournament));
+    }
+
+    @Transactional
+    public TournamentResponse updateStreamUrl(UUID orgId, UUID tournamentId, String streamEmbedUrl) {
+        Tournament tournament = loadTournament(orgId, tournamentId);
+        tournament.setStreamEmbedUrl(normalizeStreamUrl(streamEmbedUrl));
         return TournamentResponse.from(tournamentRepository.save(tournament));
     }
 
@@ -189,12 +195,15 @@ public class TournamentService {
         }
         participantRepository.saveAll(checkedIn);
 
-        List<MatchSet> sets = generateSingleEliminationBracket(tournament, checkedIn);
+        List<MatchSet> sets = tournament.getBracketFormat() == BracketFormat.DOUBLE_ELIMINATION
+                ? generateDoubleEliminationBracket(tournament, checkedIn)
+                : generateSingleEliminationBracket(tournament, checkedIn);
         tournament.setStatus(TournamentStatus.IN_PROGRESS);
         tournamentRepository.save(tournament);
+        eventPublisher.publishEvent(BracketLiveEvent.tournamentStarted(tournament));
 
         return sets.stream()
-                .sorted(Comparator.comparingInt(MatchSet::getRoundNumber).thenComparingInt(MatchSet::getMatchNumber))
+                .sorted(bracketSetComparator())
                 .map(s -> MatchSetResponse.from(s, List.of()))
                 .toList();
     }
@@ -205,6 +214,7 @@ public class TournamentService {
         return matchSetRepository
                 .findAllByTournamentIdAndOrganizationIdOrderByRoundNumberAscMatchNumberAsc(tournamentId, orgId)
                 .stream()
+                .sorted(bracketSetComparator())
                 .map(set -> MatchSetResponse.from(set, matchGameRepository.findAllBySetIdOrderByGameNumberAsc(set.getId())))
                 .toList();
     }
@@ -249,6 +259,7 @@ public class TournamentService {
         Integer p1Seed = findSeed(tournamentId, orgId, p1);
         Integer p2Seed = findSeed(tournamentId, orgId, p2);
         eventPublisher.publishEvent(MatchCompletedEvent.from(tournament, matchSet, p1Seed, p2Seed, savedGames));
+        eventPublisher.publishEvent(BracketLiveEvent.matchCompleted(tournament, matchSet));
 
         return MatchSetResponse.from(matchSet, savedGames);
     }
@@ -328,6 +339,219 @@ public class TournamentService {
         return matchSetRepository.saveAll(allSets);
     }
 
+    private List<MatchSet> generateDoubleEliminationBracket(
+            Tournament tournament,
+            List<TournamentParticipant> seededParticipants) {
+        int count = seededParticipants.size();
+        int bracketSize = Integer.highestOneBit(count - 1) << 1;
+        int wRounds = Integer.numberOfTrailingZeros(bracketSize);
+        Instant now = Instant.now();
+
+        MatchSet grandFinal1 = matchSetRepository.save(new MatchSet(
+                UUID.randomUUID(),
+                tournament.getId(),
+                tournament.getOrganizationId(),
+                BracketSide.GRAND_FINALS,
+                1,
+                1,
+                null,
+                null
+        ));
+
+        List<MatchSet> allSets = new ArrayList<>();
+        allSets.add(grandFinal1);
+
+        if (bracketSize == 2) {
+            MatchSet w1 = new MatchSet(
+                    UUID.randomUUID(),
+                    tournament.getId(),
+                    tournament.getOrganizationId(),
+                    BracketSide.WINNERS,
+                    1,
+                    1,
+                    grandFinal1.getId(),
+                    (short) 1
+            );
+            w1.setNextLoserSetId(grandFinal1.getId());
+            w1.setNextLoserSlot((short) 2);
+            w1.setPlayer1UserId(seededParticipants.get(0).getUserId());
+            w1.setPlayer2UserId(seededParticipants.get(1).getUserId());
+            w1.setStatus(MatchSetStatus.READY);
+            allSets.add(matchSetRepository.save(w1));
+            return allSets;
+        }
+
+        int lRounds = 2 * (wRounds - 1);
+        Map<Integer, List<MatchSet>> losersRounds = new HashMap<>();
+
+        // Persist Losers bracket from final round down to round 1 so FKs exist.
+        for (int lr = lRounds; lr >= 1; lr--) {
+            int matchesInLR = bracketSize >> (2 + (lr - 1) / 2);
+            List<MatchSet> nextLR = losersRounds.get(lr + 1);
+            List<MatchSet> currentLR = new ArrayList<>(matchesInLR);
+            for (int m = 1; m <= matchesInLR; m++) {
+                UUID nextSetId;
+                short nextSlot;
+                if (lr == lRounds) {
+                    nextSetId = grandFinal1.getId();
+                    nextSlot = 2;
+                } else if (lr % 2 == 1) {
+                    nextSetId = nextLR.get(m - 1).getId();
+                    nextSlot = 1;
+                } else {
+                    nextSetId = nextLR.get((m - 1) / 2).getId();
+                    nextSlot = (short) (m % 2 == 1 ? 1 : 2);
+                }
+                currentLR.add(new MatchSet(
+                        UUID.randomUUID(),
+                        tournament.getId(),
+                        tournament.getOrganizationId(),
+                        BracketSide.LOSERS,
+                        lr,
+                        m,
+                        nextSetId,
+                        nextSlot
+                ));
+            }
+            matchSetRepository.saveAll(currentLR);
+            losersRounds.put(lr, currentLR);
+            allSets.addAll(currentLR);
+        }
+
+        Map<Integer, List<MatchSet>> winnersRounds = new HashMap<>();
+        for (int wr = wRounds; wr >= 1; wr--) {
+            int matchesInWR = 1 << (wRounds - wr);
+            List<MatchSet> nextWR = winnersRounds.get(wr + 1);
+            List<MatchSet> currentWR = new ArrayList<>(matchesInWR);
+            for (int m = 1; m <= matchesInWR; m++) {
+                UUID nextWinnerId = wr == wRounds ? grandFinal1.getId() : nextWR.get((m - 1) / 2).getId();
+                Short nextWinnerSlot = wr == wRounds ? (short) 1 : (short) (m % 2 == 1 ? 1 : 2);
+
+                MatchSet set = new MatchSet(
+                        UUID.randomUUID(),
+                        tournament.getId(),
+                        tournament.getOrganizationId(),
+                        BracketSide.WINNERS,
+                        wr,
+                        m,
+                        nextWinnerId,
+                        nextWinnerSlot
+                );
+                if (wr == 1) {
+                    set.setNextLoserSetId(losersRounds.get(1).get((m - 1) / 2).getId());
+                    set.setNextLoserSlot((short) (m % 2 == 1 ? 1 : 2));
+                } else {
+                    int targetLR = 2 * (wr - 1);
+                    int targetIdx = (wr % 2 == 0) ? (matchesInWR - m) : (m - 1);
+                    set.setNextLoserSetId(losersRounds.get(targetLR).get(targetIdx).getId());
+                    set.setNextLoserSlot((short) 2);
+                }
+                currentWR.add(set);
+            }
+            matchSetRepository.saveAll(currentWR);
+            winnersRounds.put(wr, currentWR);
+            allSets.addAll(currentWR);
+        }
+
+        Map<UUID, MatchSet> byId = new HashMap<>();
+        for (MatchSet s : allSets) {
+            byId.put(s.getId(), s);
+        }
+
+        List<Integer> seedOrder = buildSeedOrder(bracketSize);
+        List<MatchSet> w1 = winnersRounds.get(1);
+        for (int i = 0; i < w1.size(); i++) {
+            MatchSet set = w1.get(i);
+            UUID p1 = participantForSeed(seededParticipants, seedOrder.get(2 * i));
+            UUID p2 = participantForSeed(seededParticipants, seedOrder.get(2 * i + 1));
+            set.setPlayer1UserId(p1);
+            set.setPlayer2UserId(p2);
+
+            if (p1 != null && p2 != null) {
+                set.setStatus(MatchSetStatus.READY);
+            } else if (p1 != null || p2 != null) {
+                UUID byeWinner = p1 != null ? p1 : p2;
+                set.setWinnerUserId(byeWinner);
+                set.setStatus(MatchSetStatus.COMPLETED);
+                set.setCompletedAt(now);
+                byId.get(set.getNextWinnerSetId()).assignPlayerToSlot(set.getNextWinnerSlot(), byeWinner);
+            }
+        }
+
+        resolvePendingSets(allSets, byId, now);
+        return matchSetRepository.saveAll(allSets);
+    }
+
+    private static void resolvePendingSets(List<MatchSet> allSets, Map<UUID, MatchSet> byId, Instant now) {
+        boolean changed;
+        do {
+            changed = false;
+            for (MatchSet set : allSets) {
+                if (set.getStatus() != MatchSetStatus.PENDING) {
+                    continue;
+                }
+                UUID p1 = set.getPlayer1UserId();
+                UUID p2 = set.getPlayer2UserId();
+                if (p1 != null && p2 != null) {
+                    set.setStatus(MatchSetStatus.READY);
+                    changed = true;
+                    continue;
+                }
+                if (slotSettled(set, (short) 1, p1, allSets) && slotSettled(set, (short) 2, p2, allSets)) {
+                    UUID present = p1 != null ? p1 : p2;
+                    set.setStatus(MatchSetStatus.COMPLETED);
+                    set.setCompletedAt(now);
+                    if (present != null) {
+                        set.setWinnerUserId(present);
+                        if (set.getNextWinnerSetId() != null) {
+                            byId.get(set.getNextWinnerSetId()).assignPlayerToSlot(set.getNextWinnerSlot(), present);
+                        }
+                    }
+                    changed = true;
+                }
+            }
+        } while (changed);
+    }
+
+    private static boolean slotSettled(MatchSet target, short slot, UUID currentPlayer, List<MatchSet> allSets) {
+        if (currentPlayer != null) {
+            return true;
+        }
+        UUID targetId = target.getId();
+        for (MatchSet feeder : allSets) {
+            boolean feedsWinner = targetId.equals(feeder.getNextWinnerSetId())
+                    && Short.valueOf(slot).equals(feeder.getNextWinnerSlot());
+            boolean feedsLoser = targetId.equals(feeder.getNextLoserSetId())
+                    && Short.valueOf(slot).equals(feeder.getNextLoserSlot());
+            if ((feedsWinner || feedsLoser) && feeder.getStatus() != MatchSetStatus.COMPLETED) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Comparator<MatchSet> bracketSetComparator() {
+        return Comparator
+                .comparingInt((MatchSet s) -> switch (s.getBracketSide()) {
+                    case WINNERS -> 0;
+                    case LOSERS -> 1;
+                    case GRAND_FINALS -> 2;
+                })
+                .thenComparingInt(MatchSet::getRoundNumber)
+                .thenComparingInt(MatchSet::getMatchNumber);
+    }
+
+    private static String normalizeStreamUrl(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (!trimmed.startsWith("https://") && !trimmed.startsWith("http://")) {
+            throw new BadRequestException("streamEmbedUrl must start with http:// or https://");
+        }
+        return trimmed;
+    }
+
     private static List<Integer> buildSeedOrder(int bracketSize) {
         List<Integer> order = List.of(1);
         while (order.size() < bracketSize) {
@@ -394,22 +618,78 @@ public class TournamentService {
     }
 
     private void advanceWinnerOrCompleteTournament(Tournament tournament, MatchSet completedSet, UUID winnerId) {
+        UUID loserId = winnerId.equals(completedSet.getPlayer1UserId())
+                ? completedSet.getPlayer2UserId()
+                : completedSet.getPlayer1UserId();
+
+        if (completedSet.getBracketSide() == BracketSide.GRAND_FINALS) {
+            if (completedSet.getRoundNumber() == 1 && winnerId.equals(completedSet.getPlayer2UserId())) {
+                MatchSet resetSet = new MatchSet(
+                        UUID.randomUUID(),
+                        tournament.getId(),
+                        tournament.getOrganizationId(),
+                        BracketSide.GRAND_FINALS,
+                        2,
+                        1,
+                        null,
+                        null
+                );
+                resetSet.setPlayer1UserId(completedSet.getPlayer1UserId());
+                resetSet.setPlayer2UserId(completedSet.getPlayer2UserId());
+                resetSet.setStatus(MatchSetStatus.READY);
+                matchSetRepository.save(resetSet);
+                return;
+            }
+            tournament.setStatus(TournamentStatus.COMPLETED);
+            tournamentRepository.save(tournament);
+            return;
+        }
+
         if (completedSet.getNextWinnerSetId() == null) {
             tournament.setStatus(TournamentStatus.COMPLETED);
             tournamentRepository.save(tournament);
             return;
         }
-        MatchSet nextSet = matchSetRepository
-                .findByIdAndTournamentIdAndOrganizationId(
-                        completedSet.getNextWinnerSetId(),
-                        tournament.getId(),
-                        tournament.getOrganizationId())
-                .orElseThrow(() -> new IllegalStateException("Next bracket set missing"));
-        nextSet.assignPlayerToSlot(completedSet.getNextWinnerSlot(), winnerId);
-        if (nextSet.getPlayer1UserId() != null && nextSet.getPlayer2UserId() != null) {
-            nextSet.setStatus(MatchSetStatus.READY);
+
+        if (tournament.getBracketFormat() == BracketFormat.SINGLE_ELIMINATION) {
+            MatchSet nextSet = matchSetRepository
+                    .findByIdAndTournamentIdAndOrganizationId(
+                            completedSet.getNextWinnerSetId(),
+                            tournament.getId(),
+                            tournament.getOrganizationId())
+                    .orElseThrow(() -> new IllegalStateException("Next bracket set missing"));
+            nextSet.assignPlayerToSlot(completedSet.getNextWinnerSlot(), winnerId);
+            if (nextSet.getPlayer1UserId() != null && nextSet.getPlayer2UserId() != null) {
+                nextSet.setStatus(MatchSetStatus.READY);
+            }
+            matchSetRepository.save(nextSet);
+            return;
         }
-        matchSetRepository.save(nextSet);
+
+        List<MatchSet> allSets = matchSetRepository
+                .findAllByTournamentIdAndOrganizationIdOrderByRoundNumberAscMatchNumberAsc(
+                        tournament.getId(), tournament.getOrganizationId());
+        Map<UUID, MatchSet> byId = new HashMap<>();
+        for (MatchSet s : allSets) {
+            byId.put(s.getId(), s);
+        }
+
+        MatchSet nextWinner = byId.get(completedSet.getNextWinnerSetId());
+        if (nextWinner == null) {
+            throw new IllegalStateException("Next winner bracket set missing");
+        }
+        nextWinner.assignPlayerToSlot(completedSet.getNextWinnerSlot(), winnerId);
+
+        if (completedSet.getNextLoserSetId() != null) {
+            MatchSet nextLoser = byId.get(completedSet.getNextLoserSetId());
+            if (nextLoser == null) {
+                throw new IllegalStateException("Next loser bracket set missing");
+            }
+            nextLoser.assignPlayerToSlot(completedSet.getNextLoserSlot(), loserId);
+        }
+
+        resolvePendingSets(allSets, byId, Instant.now());
+        matchSetRepository.saveAll(allSets);
     }
 
     private Integer findSeed(UUID tournamentId, UUID orgId, UUID userId) {

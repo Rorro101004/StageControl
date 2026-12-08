@@ -44,6 +44,13 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/games", "/api/v1/games/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/players", "/api/v1/players/*").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/tournaments/*/stream").permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/organizations/*",
+                                "/api/v1/organizations/*/tournaments",
+                                "/api/v1/organizations/*/tournaments/*",
+                                "/api/v1/organizations/*/tournaments/*/sets").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
                         .anyRequest().authenticated()
                 )

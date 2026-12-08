@@ -117,21 +117,7 @@ class TournamentFlowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").value("STAFF"));
 
-        // 4. Reject DOUBLE_ELIMINATION in Hito 1 (fgc-scope-guard)
-        mockMvc.perform(post("/api/v1/organizations/{orgId}/tournaments", orgA)
-                        .header(HttpHeaders.AUTHORIZATION, bearer(orgAAdmin.token()))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "gameId": "%s",
-                                  "name": "Deferred Double Elim",
-                                  "bracketFormat": "DOUBLE_ELIMINATION",
-                                  "bestOf": 3
-                                }
-                                """.formatted(sf6Id)))
-                .andExpect(status().isBadRequest());
-
-        // 5. Create SINGLE_ELIMINATION tournament in Org A
+        // 4. Create SINGLE_ELIMINATION tournament in Org A
         MvcResult tournamentRes = mockMvc.perform(post("/api/v1/organizations/{orgId}/tournaments", orgA)
                         .header(HttpHeaders.AUTHORIZATION, bearer(orgAAdmin.token()))
                         .contentType(MediaType.APPLICATION_JSON)

@@ -22,7 +22,13 @@ public final class TournamentDtos {
             @NotBlank @Size(min = 2, max = 150) String name,
             BracketFormat bracketFormat,
             Short bestOf,
-            Instant startsAt
+            Instant startsAt,
+            @Size(max = 500) String streamEmbedUrl
+    ) {
+    }
+
+    public record UpdateStreamUrlRequest(
+            @Size(max = 500) String streamEmbedUrl
     ) {
     }
 
@@ -50,6 +56,7 @@ public final class TournamentDtos {
             short bestOf,
             TournamentStatus status,
             Instant startsAt,
+            String streamEmbedUrl,
             Instant createdAt
     ) {
         public static TournamentResponse from(Tournament t) {
@@ -62,6 +69,7 @@ public final class TournamentDtos {
                     t.getBestOf(),
                     t.getStatus(),
                     t.getStartsAt(),
+                    t.getStreamEmbedUrl(),
                     t.getCreatedAt()
             );
         }
@@ -122,6 +130,8 @@ public final class TournamentDtos {
             MatchSetStatus status,
             UUID nextWinnerSetId,
             Short nextWinnerSlot,
+            UUID nextLoserSetId,
+            Short nextLoserSlot,
             Instant completedAt,
             List<MatchGameResponse> games
     ) {
@@ -141,6 +151,8 @@ public final class TournamentDtos {
                     s.getStatus(),
                     s.getNextWinnerSetId(),
                     s.getNextWinnerSlot(),
+                    s.getNextLoserSetId(),
+                    s.getNextLoserSlot(),
                     s.getCompletedAt(),
                     games.stream().map(MatchGameResponse::from).toList()
             );

@@ -19,6 +19,11 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 5MB
+
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -39,3 +44,10 @@ app:
     expiration-ms: ${JWT_EXPIRATION_MS:86400000}
   redis:
     match-events-stream: ${MATCH_EVENTS_STREAM:sc:stream:match-events}
+  s3:
+    endpoint: ${S3_ENDPOINT:http://localhost:9000}
+    region: ${S3_REGION:auto}
+    access-key: ${S3_ACCESS_KEY:minioadmin}
+    secret-key: ${S3_SECRET_KEY:minioadmin123}
+    bucket: ${S3_BUCKET:stagecontrol-assets}
+    public-base-url: ${S3_PUBLIC_BASE_URL:http://localhost:9000/stagecontrol-assets}

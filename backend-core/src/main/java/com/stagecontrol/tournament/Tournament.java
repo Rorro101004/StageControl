@@ -43,6 +43,9 @@ public class Tournament {
     @Column(name = "starts_at")
     private Instant startsAt;
 
+    @Column(name = "stream_embed_url", length = 500)
+    private String streamEmbedUrl;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -112,6 +115,14 @@ public class Tournament {
 
     public Instant getStartsAt() {
         return startsAt;
+    }
+
+    public String getStreamEmbedUrl() {
+        return streamEmbedUrl;
+    }
+
+    public void setStreamEmbedUrl(String streamEmbedUrl) {
+        this.streamEmbedUrl = streamEmbedUrl;
     }
 
     public Instant getCreatedAt() {
