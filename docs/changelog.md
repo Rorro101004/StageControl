@@ -28,3 +28,11 @@ tags: [stagecontrol, changelog]
 - **Modelo híbrido y RBAC multi-tenant:** Implementadas entidades/repositorios `User` (`platform_role`: `SUPER_ADMIN` | `USER`) y `OrganizationMembership` (`role`: `ORG_ADMIN` | `STAFF`), más el guard `@tenantGuard` (`TenantAccessGuard`) habilitado con `@EnableMethodSecurity`.
 - **Endpoints y manejo de errores:** `POST /api/v1/auth/register` (siempre asigna `USER`), `POST /api/v1/auth/login`, `GET /api/v1/auth/me` y `ApiExceptionHandler` (`400`/`401`/`403`/`409` en `ProblemDetail`).
 - **Verificación:** Suite `.\mvnw.cmd test` en verde (`10/10` tests: `AuthIntegrationTest`, `TenantAccessGuardTest` y `StageControlApplicationTests`).
+
+### Parte 1.3 — Catálogo, Multi-tenancy, Torneos y Productor Redis Streams *(Completada)*
+- **Catálogo público (`catalog/`):** Entidades `Game` y `GameCharacter` + `CatalogController` (`GET /api/v1/games`, `GET /api/v1/games/{gameId}/characters`).
+- **Organizaciones y membresías (`identity/`):** Entidad `Organization` y `OrganizationController` (`POST/GET /api/v1/organizations`, gestión de `ORG_ADMIN`/`STAFF` en `/{orgId}/members` protegida con `@tenantGuard`).
+- **Torneos y brackets `SINGLE_ELIMINATION` (`tournament/`):** Entidades `Tournament`, `TournamentParticipant`, `MatchSet`, `MatchGame` + `TournamentController`/`TournamentService` con apertura de registro, auto-inscripción `USER`, check-in, generación de bracket con *byes* automáticos, rechazo explícito de `DOUBLE_ELIMINATION` (diferido a Hito 2), validación de personajes por juego y derivación de marcador desde `match_games`.
+- **Productor Redis Streams (`events/`):** `MatchCompletedEvent` (contrato JSON v1 `snake_case`) publicado en `sc:stream:match-events` mediante `MatchEventStreamPublisher` (`@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)`).
+- **Verificación:** Suite `.\mvnw.cmd test` en verde (`11/11` tests incluyendo `TournamentFlowIntegrationTest` E2E sobre PostgreSQL 16 y Redis 7).
+- **Pendiente (Parte 1.4):** Worker `analytics-worker/` en Python 3.12 + FastAPI consumiendo `sc:stream:match-events` y actualizando `player_elo_ratings`.

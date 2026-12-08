@@ -37,3 +37,5 @@ app:
   jwt:
     secret: ${JWT_SECRET:change-this-to-a-secure-256-bit-secret-key-in-local-and-prod}
     expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+  redis:
+    match-events-stream: ${MATCH_EVENTS_STREAM:sc:stream:match-events}

@@ -69,6 +69,10 @@ public class OrganizationMembership {
         return role;
     }
 
+    public void setRole(OrgRole role) {
+        this.role = role;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }
