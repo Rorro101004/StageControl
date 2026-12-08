@@ -3,6 +3,11 @@ import socket
 from dataclasses import dataclass
 
 
+def _parse_origins(raw: str) -> tuple[str, ...]:
+    origins = tuple(item.strip() for item in raw.split(",") if item.strip())
+    return origins or ("http://localhost:3000",)
+
+
 @dataclass(frozen=True)
 class Settings:
     """Environment configuration for the StageControl analytics worker."""
@@ -18,6 +23,10 @@ class Settings:
     claim_min_idle_ms: int = 30000
     max_retries: int = 3
     start_worker: bool = True
+    cors_origins: tuple[str, ...] = ("http://localhost:3000",)
+    matchups_cache_ttl_seconds: int = 300
+    upset_min_elo_gap: int = 100
+    upset_min_seed_gap: int = 2
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -36,4 +45,8 @@ class Settings:
             claim_min_idle_ms=int(os.getenv("CLAIM_MIN_IDLE_MS", "30000")),
             max_retries=int(os.getenv("MAX_RETRIES", "3")),
             start_worker=os.getenv("START_WORKER", "true").lower() == "true",
+            cors_origins=_parse_origins(os.getenv("CORS_ORIGINS", "http://localhost:3000")),
+            matchups_cache_ttl_seconds=int(os.getenv("MATCHUPS_CACHE_TTL_SECONDS", "300")),
+            upset_min_elo_gap=int(os.getenv("UPSET_MIN_ELO_GAP", "100")),
+            upset_min_seed_gap=int(os.getenv("UPSET_MIN_SEED_GAP", "2")),
         )

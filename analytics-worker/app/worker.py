@@ -9,7 +9,7 @@ from psycopg_pool import ConnectionPool
 from redis import Redis
 from redis.exceptions import ResponseError
 
-from app.db import process_match_completed
+from app.db import DEFAULT_UPSET_MIN_ELO_GAP, DEFAULT_UPSET_MIN_SEED_GAP, process_match_completed
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +29,8 @@ class MatchEventsConsumer:
         batch_size: int = 20,
         claim_min_idle_ms: int = 30000,
         max_retries: int = 3,
+        upset_min_elo_gap: int = DEFAULT_UPSET_MIN_ELO_GAP,
+        upset_min_seed_gap: int = DEFAULT_UPSET_MIN_SEED_GAP,
     ) -> None:
         self.redis = redis_client
         self.pool = pool
@@ -40,6 +42,8 @@ class MatchEventsConsumer:
         self.batch_size = batch_size
         self.claim_min_idle_ms = claim_min_idle_ms
         self.max_retries = max_retries
+        self.upset_min_elo_gap = upset_min_elo_gap
+        self.upset_min_seed_gap = upset_min_seed_gap
 
     def ensure_consumer_group(self) -> None:
         try:
@@ -55,11 +59,31 @@ class MatchEventsConsumer:
                 raise ValueError("Missing 'payload' field in stream entry")
             event = json.loads(raw_payload)
             with self.pool.connection() as conn:
-                process_match_completed(conn, event, self.stream)
+                summary = process_match_completed(
+                    conn,
+                    event,
+                    self.stream,
+                    upset_min_elo_gap=self.upset_min_elo_gap,
+                    upset_min_seed_gap=self.upset_min_seed_gap,
+                )
+            if summary is not None:
+                self._sync_caches(summary)
             self.redis.xack(self.stream, self.group, entry_id)
         except Exception as exc:
             logger.warning("Failed to process entry %s: %s", entry_id, exc)
             self._handle_failure(entry_id, fields, str(exc))
+
+    def _sync_caches(self, summary: dict[str, Any]) -> None:
+        game_id = summary["game_id"]
+        self.redis.zadd(
+            f"sc:cache:leaderboard:{game_id}:top",
+            {
+                summary["p1_id"]: summary["new_p1"],
+                summary["p2_id"]: summary["new_p2"],
+            },
+        )
+        if summary["has_matchup_updates"]:
+            self.redis.delete(f"sc:cache:matchups:{game_id}")
 
     def _handle_failure(self, entry_id: str, fields: dict[str, Any], error_msg: str) -> None:
         pending = self.redis.xpending_range(
